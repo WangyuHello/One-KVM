@@ -7,8 +7,8 @@ use typeshare::typeshare;
 pub struct McpConfig {
     pub enabled: bool,
     pub requests_per_second: u32,
-    /// Pace text input with human-like key holds, variable inter-key delays,
-    /// punctuation pauses and occasional thinking pauses.
+    /// Pace text input with variable inter-key delays, punctuation pauses and
+    /// occasional thinking pauses. Key hold time stays at 35 ms.
     pub human_typing: bool,
     #[typeshare(skip)]
     pub api_key: Option<String>,

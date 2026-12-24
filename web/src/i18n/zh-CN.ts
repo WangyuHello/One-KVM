@@ -1094,7 +1094,7 @@ export default {
     description: "让外部 AI 工具查看画面，操作键鼠、电源和虚拟介质。",
     enabled: "启用 MCP",
     humanTyping: "拟人打字",
-    humanTypingHint: "按自然的按键时长、可变间隔、标点停顿和偶尔的思考停顿来输入文字。",
+    humanTypingHint: "按可变的字符间隔、标点停顿和偶尔的思考停顿来输入文字。",
     rate: "全局请求频率（每秒 1–100 次）",
     endpoint: "服务地址",
     copyEndpoint: "复制服务地址",

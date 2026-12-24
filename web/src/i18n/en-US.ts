@@ -1096,7 +1096,7 @@ export default {
     enabled: "Enable MCP",
     humanTyping: "Human-like typing",
     humanTypingHint:
-      "Type text with natural key holds, variable delays, punctuation pauses and occasional thinking pauses.",
+      "Type text with variable delays, punctuation pauses and occasional thinking pauses.",
     rate: "Global request rate (1–100 per second)",
     endpoint: "Service URL",
     copyEndpoint: "Copy service URL",

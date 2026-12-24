@@ -76,10 +76,8 @@ fn default_hold() -> u64 {
     35
 }
 
-// Human typing profile: a normal typist spends roughly 40-80 ms holding each
-// key and 70-200 ms between keys (about 55-70 WPM before punctuation pauses).
-const HUMAN_HOLD_MIN_MS: u64 = 40;
-const HUMAN_HOLD_MAX_MS: u64 = 80;
+// Human typing profile: keep the original 35 ms key hold, then add
+// 70-200 ms between keys (about 65-90 WPM before punctuation pauses).
 const HUMAN_GAP_MIN_MS: u64 = 70;
 const HUMAN_GAP_MAX_MS: u64 = 200;
 const HUMAN_PUNCTUATION_MIN_MS: u64 = 80;
@@ -134,12 +132,7 @@ fn key_steps(out: &mut Vec<Step>, key: CanonicalKey, modifiers: KeyboardModifier
 fn human_type_steps(out: &mut Vec<Step>, text: &str) {
     for ch in text.chars() {
         let (key, mods) = char_to_key(ch).expect("characters are validated before preparation");
-        key_steps(
-            out,
-            key,
-            mods,
-            random_between(HUMAN_HOLD_MIN_MS, HUMAN_HOLD_MAX_MS),
-        );
+        key_steps(out, key, mods, 35);
         let mut gap = random_between(HUMAN_GAP_MIN_MS, HUMAN_GAP_MAX_MS);
         if matches!(ch, ' ' | ',' | '.' | '!' | '?' | ';' | ':') {
             gap += random_between(HUMAN_PUNCTUATION_MIN_MS, HUMAN_PUNCTUATION_MAX_MS);
@@ -410,7 +403,7 @@ mod tests {
             .count();
         assert_eq!(pauses, text.chars().count() * 2 + 1);
         match human.actions[0][1] {
-            Step::Pause(ms) => assert!((HUMAN_HOLD_MIN_MS..=HUMAN_HOLD_MAX_MS).contains(&ms)),
+            Step::Pause(ms) => assert_eq!(ms, 35),
             _ => panic!("expected key hold pause"),
         }
         assert!(human.duration_ms > 500);
