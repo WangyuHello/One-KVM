@@ -205,6 +205,7 @@ export interface WebConfig {
 export interface McpConfig {
 	enabled: boolean;
 	requests_per_second: number;
+	human_typing: boolean;
 }
 
 export interface TtydConfig {

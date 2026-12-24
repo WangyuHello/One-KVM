@@ -17,6 +17,7 @@ const { t } = useI18n()
 const config = ref<McpConfig | null>(null)
 const enabled = ref(false)
 const rate = ref(5)
+const humanTyping = ref(false)
 const apiKey = ref('')
 const busy = ref(false)
 const endpoint = computed(
@@ -27,6 +28,7 @@ function apply(value: McpConfig) {
   config.value = value
   enabled.value = value.enabled
   rate.value = value.requests_per_second
+  humanTyping.value = value.human_typing
   apiKey.value = value.api_key ?? ''
 }
 async function load() {
@@ -51,6 +53,7 @@ async function save(regenerate = false) {
       await mcpApi.updateConfig({
         enabled: enabled.value,
         requests_per_second: rate.value,
+        human_typing: humanTyping.value,
         regenerate_api_key: regenerate,
       }),
     )
@@ -86,6 +89,17 @@ onMounted(load)
       <div class="settings-toggle">
         <Label for="mcp-enabled">{{ t('mcp.enabled') }}</Label>
         <Switch id="mcp-enabled" v-model="enabled" :disabled="busy || !config" />
+      </div>
+      <div class="settings-toggle">
+        <div class="space-y-1">
+          <Label for="mcp-human-typing">{{ t('mcp.humanTyping') }}</Label>
+          <p class="text-xs text-muted-foreground">{{ t('mcp.humanTypingHint') }}</p>
+        </div>
+        <Switch
+          id="mcp-human-typing"
+          v-model="humanTyping"
+          :disabled="busy || !config || !enabled"
+        />
       </div>
       <div class="settings-field space-y-2">
         <Label for="mcp-rate">{{ t('settingsUi.mcpRate') }}</Label>

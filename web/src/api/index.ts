@@ -498,13 +498,19 @@ export const hidApi = {
 export interface McpConfig {
   enabled: boolean
   requests_per_second: number
+  human_typing: boolean
   api_key_configured: boolean
   endpoint: string
   api_key?: string
 }
 export const mcpApi = {
   config: () => request<McpConfig>('/config/mcp'),
-  updateConfig: (data: { enabled?: boolean; requests_per_second?: number; regenerate_api_key?: boolean }) =>
+  updateConfig: (data: {
+    enabled?: boolean
+    requests_per_second?: number
+    human_typing?: boolean
+    regenerate_api_key?: boolean
+  }) =>
     request<McpConfig>('/config/mcp', { method: 'PATCH', body: JSON.stringify(data) }),
 }
 

@@ -108,6 +108,9 @@ impl McpService {
         });
         service
     }
+    pub(super) fn human_typing(&self) -> bool {
+        self.config.get().mcp.human_typing
+    }
     pub(super) async fn call(&self, command: Command) -> CallToolResult {
         let (reply, rx) = oneshot::channel();
         {
@@ -148,7 +151,10 @@ async fn run_actions(
         return failure("hid_unavailable", "Actions require an initialized HID backend; pointer actions require absolute mouse support", 0);
     }
     let mut completed = 0;
-    let result = tokio::time::timeout(Duration::from_secs(30), async {
+    // Human-like typing can legitimately take much longer than the fast path.
+    let limit = Duration::from_millis(prepared.duration_ms.saturating_add(30_000))
+        .max(Duration::from_secs(30));
+    let result = tokio::time::timeout(limit, async {
         for action in prepared.actions {
             actions::execute(hid, action).await?;
             completed += 1;
@@ -342,7 +348,7 @@ mod integration_tests {
         let service = McpService::new(config, hid.clone(), video.clone(), hardware);
         let call = |text: &str| {
             Command::Actions(
-                actions::prepare(vec![actions::Action::Type { text: text.into() }]).unwrap(),
+                actions::prepare(vec![actions::Action::Type { text: text.into() }], false).unwrap(),
                 false,
             )
         };
@@ -395,10 +401,13 @@ mod integration_tests {
         );
         let partial = service
             .call(Command::Actions(
-                actions::prepare(vec![
-                    actions::Action::Type { text: "B".into() },
-                    actions::Action::Type { text: "C".into() },
-                ])
+                actions::prepare(
+                    vec![
+                        actions::Action::Type { text: "B".into() },
+                        actions::Action::Type { text: "C".into() },
+                    ],
+                    false,
+                )
                 .unwrap(),
                 false,
             ))
@@ -414,7 +423,7 @@ mod integration_tests {
         let pending_snapshot = video.streamer().snapshot_slot.request().unwrap();
         let screenshot_failure = service
             .call(Command::Actions(
-                actions::prepare(vec![actions::Action::Type { text: "B".into() }]).unwrap(),
+                actions::prepare(vec![actions::Action::Type { text: "B".into() }], false).unwrap(),
                 true,
             ))
             .await;

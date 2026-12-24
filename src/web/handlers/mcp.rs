@@ -10,6 +10,7 @@ use std::sync::Arc;
 pub struct McpConfigResponse {
     pub enabled: bool,
     pub requests_per_second: u32,
+    pub human_typing: bool,
     pub api_key_configured: bool,
     pub endpoint: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20,6 +21,7 @@ pub struct McpConfigResponse {
 pub struct McpConfigUpdate {
     pub enabled: Option<bool>,
     pub requests_per_second: Option<u32>,
+    pub human_typing: Option<bool>,
     #[serde(default)]
     pub regenerate_api_key: bool,
 }
@@ -28,6 +30,7 @@ fn response(state: &AppState) -> McpConfigResponse {
     McpConfigResponse {
         enabled: config.mcp.enabled,
         requests_per_second: config.mcp.requests_per_second,
+        human_typing: config.mcp.human_typing,
         api_key_configured: config.mcp.api_key_hash.is_some(),
         endpoint: "/mcp",
         api_key: config.mcp.api_key.clone(),
@@ -67,6 +70,9 @@ pub async fn mcp_update_config(
             }
             if let Some(rate) = req.requests_per_second {
                 config.mcp.requests_per_second = rate;
+            }
+            if let Some(human_typing) = req.human_typing {
+                config.mcp.human_typing = human_typing;
             }
             if req.regenerate_api_key || (config.mcp.enabled && config.mcp.api_key_hash.is_none()) {
                 let key = crate::mcp::generate_key();

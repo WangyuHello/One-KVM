@@ -75,6 +75,26 @@ pub enum Action {
 fn default_hold() -> u64 {
     35
 }
+
+// Human typing profile: a normal typist spends roughly 40-80 ms holding each
+// key and 70-200 ms between keys (about 55-70 WPM before punctuation pauses).
+const HUMAN_HOLD_MIN_MS: u64 = 40;
+const HUMAN_HOLD_MAX_MS: u64 = 80;
+const HUMAN_GAP_MIN_MS: u64 = 70;
+const HUMAN_GAP_MAX_MS: u64 = 200;
+const HUMAN_PUNCTUATION_MIN_MS: u64 = 80;
+const HUMAN_PUNCTUATION_MAX_MS: u64 = 200;
+const HUMAN_NEWLINE_MIN_MS: u64 = 150;
+const HUMAN_NEWLINE_MAX_MS: u64 = 300;
+const HUMAN_THINKING_MIN_MS: u64 = 200;
+const HUMAN_THINKING_MAX_MS: u64 = 450;
+const HUMAN_THINKING_PROBABILITY: f64 = 0.05;
+
+fn random_between(min: u64, max: u64) -> u64 {
+    debug_assert!(min <= max);
+    min + (rand::random::<f64>() * (max - min) as f64).floor() as u64
+}
+
 #[derive(Debug)]
 pub(super) enum Step {
     Mouse(MouseEvent),
@@ -85,6 +105,8 @@ pub(super) enum Step {
 pub(super) struct PreparedActions {
     pub actions: Vec<Vec<Step>>,
     pub needs_absolute_mouse: bool,
+    /// Planned sleep time before hardware latency is added.
+    pub duration_ms: u64,
 }
 
 fn position(x: f64, y: f64) -> Result<Step, String> {
@@ -108,6 +130,28 @@ fn key_steps(out: &mut Vec<Step>, key: CanonicalKey, modifiers: KeyboardModifier
         key,
         modifiers: KeyboardModifiers::default(),
     }));
+}
+fn human_type_steps(out: &mut Vec<Step>, text: &str) {
+    for ch in text.chars() {
+        let (key, mods) = char_to_key(ch).expect("characters are validated before preparation");
+        key_steps(
+            out,
+            key,
+            mods,
+            random_between(HUMAN_HOLD_MIN_MS, HUMAN_HOLD_MAX_MS),
+        );
+        let mut gap = random_between(HUMAN_GAP_MIN_MS, HUMAN_GAP_MAX_MS);
+        if matches!(ch, ' ' | ',' | '.' | '!' | '?' | ';' | ':') {
+            gap += random_between(HUMAN_PUNCTUATION_MIN_MS, HUMAN_PUNCTUATION_MAX_MS);
+        }
+        if ch == '\n' {
+            gap += random_between(HUMAN_NEWLINE_MIN_MS, HUMAN_NEWLINE_MAX_MS);
+        }
+        if rand::random::<f64>() < HUMAN_THINKING_PROBABILITY {
+            gap += random_between(HUMAN_THINKING_MIN_MS, HUMAN_THINKING_MAX_MS);
+        }
+        out.push(Step::Pause(gap));
+    }
 }
 fn chord(keys: &[String]) -> Result<(CanonicalKey, KeyboardModifiers), String> {
     if keys.is_empty() || keys.len() > 5 {
@@ -175,13 +219,14 @@ fn chord(keys: &[String]) -> Result<(CanonicalKey, KeyboardModifiers), String> {
     Ok((key.or(modifier_key).ok_or("No key provided")?, mods))
 }
 
-pub(super) fn prepare(actions: Vec<Action>) -> Result<PreparedActions, String> {
+pub(super) fn prepare(actions: Vec<Action>, human_typing: bool) -> Result<PreparedActions, String> {
     if actions.is_empty() || actions.len() > 32 {
         return Err("Provide between 1 and 32 actions".into());
     }
     let mut prepared = PreparedActions {
         actions: Vec::new(),
         needs_absolute_mouse: false,
+        duration_ms: 0,
     };
     let mut characters = 0;
     let mut duration = 0u64;
@@ -244,11 +289,21 @@ pub(super) fn prepare(actions: Vec<Action>) -> Result<PreparedActions, String> {
                 if characters > 256 {
                     return Err("At most 256 characters per batch".into());
                 }
-                for ch in text.chars() {
-                    let (key, mods) = char_to_key(ch).ok_or(
-                        "Text must use the US keyboard ASCII mapping (including newline and tab)",
-                    )?;
-                    key_steps(&mut steps, key, mods, 35);
+                if human_typing {
+                    // Validate every character before emitting any HID event.
+                    for ch in text.chars() {
+                        char_to_key(ch).ok_or(
+                            "Text must use the US keyboard ASCII mapping (including newline and tab)",
+                        )?;
+                    }
+                    human_type_steps(&mut steps, &text);
+                } else {
+                    for ch in text.chars() {
+                        let (key, mods) = char_to_key(ch).ok_or(
+                            "Text must use the US keyboard ASCII mapping (including newline and tab)",
+                        )?;
+                        key_steps(&mut steps, key, mods, 35);
+                    }
                 }
             }
             Action::Keypress { keys, hold_ms } => {
@@ -273,11 +328,16 @@ pub(super) fn prepare(actions: Vec<Action>) -> Result<PreparedActions, String> {
                 _ => 1,
             })
             .sum::<u64>();
-        if duration > 25_000 {
-            return Err("Batch duration exceeds 25 seconds before hardware delays".into());
+        let max_duration_ms = if human_typing { 120_000 } else { 25_000 };
+        if duration > max_duration_ms {
+            return Err(format!(
+                "Batch duration exceeds {} seconds before hardware delays",
+                max_duration_ms / 1000
+            ));
         }
         prepared.actions.push(steps);
     }
+    prepared.duration_ms = duration;
     Ok(prepared)
 }
 
@@ -297,36 +357,62 @@ mod tests {
     use super::*;
     #[test]
     fn validates_entire_batch_before_any_hid_input() {
-        assert!(prepare(vec![
-            Action::Type {
-                text: "valid".into()
-            },
-            Action::Type {
-                text: "中文".into()
-            }
-        ])
+        assert!(prepare(
+            vec![
+                Action::Type {
+                    text: "valid".into()
+                },
+                Action::Type {
+                    text: "中文".into()
+                }
+            ],
+            false
+        )
         .is_err());
-        assert!(prepare(vec![Action::Move {
-            x: f64::NAN,
-            y: 0.5
-        }])
+        assert!(prepare(
+            vec![Action::Move {
+                x: f64::NAN,
+                y: 0.5
+            }],
+            false
+        )
         .is_err());
-        assert!(prepare(vec![Action::Move { x: 1.01, y: 0.5 }]).is_err());
+        assert!(prepare(vec![Action::Move { x: 1.01, y: 0.5 }], false).is_err());
         assert!(chord(&["ctrl".into(), "unknown".into()]).is_err());
         assert!(chord(&["a".into(), "b".into()]).is_err());
         assert!(chord(&["ctrl".into(), "alt".into(), "delete".into()]).is_ok());
     }
     #[test]
     fn uses_full_hid_range_and_bounded_waits() {
-        let actions = prepare(vec![Action::Move { x: 1.0, y: 0.0 }]).unwrap();
+        let actions = prepare(vec![Action::Move { x: 1.0, y: 0.0 }], false).unwrap();
         match &actions.actions[0][0] {
             Step::Mouse(event) => assert_eq!((event.x, event.y), (32767, 0)),
             _ => panic!(),
         }
-        assert!(prepare((0..6).map(|_| Action::Wait { ms: 5000 }).collect()).is_err());
-        assert!(prepare(vec![Action::Type {
-            text: "x".repeat(257)
-        }])
+        assert!(prepare((0..6).map(|_| Action::Wait { ms: 5000 }).collect(), false).is_err());
+        assert!(prepare(
+            vec![Action::Type {
+                text: "x".repeat(257)
+            }],
+            false
+        )
         .is_err());
+    }
+    #[test]
+    fn human_typing_adds_realistic_variable_delays() {
+        let text = "hello, world\n";
+        let fast = prepare(vec![Action::Type { text: text.into() }], false).unwrap();
+        let human = prepare(vec![Action::Type { text: text.into() }], true).unwrap();
+        assert!(human.duration_ms > fast.duration_ms);
+        let pauses = human.actions[0]
+            .iter()
+            .filter(|step| matches!(step, Step::Pause(_)))
+            .count();
+        assert_eq!(pauses, text.chars().count() * 2 + 1);
+        match human.actions[0][1] {
+            Step::Pause(ms) => assert!((HUMAN_HOLD_MIN_MS..=HUMAN_HOLD_MAX_MS).contains(&ms)),
+            _ => panic!("expected key hold pause"),
+        }
+        assert!(human.duration_ms > 500);
     }
 }

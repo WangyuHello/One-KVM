@@ -7,6 +7,9 @@ use typeshare::typeshare;
 pub struct McpConfig {
     pub enabled: bool,
     pub requests_per_second: u32,
+    /// Pace text input with human-like key holds, variable inter-key delays,
+    /// punctuation pauses and occasional thinking pauses.
+    pub human_typing: bool,
     #[typeshare(skip)]
     pub api_key: Option<String>,
     #[typeshare(skip)]
@@ -17,6 +20,7 @@ impl Default for McpConfig {
         Self {
             enabled: false,
             requests_per_second: 5,
+            human_typing: false,
             api_key: None,
             api_key_hash: None,
         }
@@ -35,6 +39,7 @@ mod tests {
         assert!(config.mcp.api_key_hash.is_none());
         assert!(config.mcp.api_key.is_none());
         assert_eq!(config.mcp.requests_per_second, 5);
+        assert!(!config.mcp.human_typing);
         assert!(serde_json::to_value(&config)
             .unwrap()
             .get("computer_use")

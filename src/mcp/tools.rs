@@ -100,7 +100,7 @@ impl McpTools {
         description = "Execute a bounded batch of physical HID actions in global FIFO order. Pointer coordinates are normalized: (0,0) top-left, (1,1) bottom-right. Positive vertical_steps scrolls down. Text uses the target's US keyboard layout (ASCII, newline, tab); no clipboard or arbitrary Unicode. All parameters are checked before input. No client ownership, tasks or cancellation. On connection failure, inspect the screen before retrying: actions may already have executed."
     )]
     async fn actions(&self, Parameters(params): Parameters<ActionsParams>) -> CallToolResult {
-        match actions::prepare(params.actions) {
+        match actions::prepare(params.actions, self.service.human_typing()) {
             Ok(actions) => {
                 self.service
                     .call(Command::Actions(actions, params.return_screenshot))
