@@ -20,7 +20,7 @@ impl Default for McpConfig {
         Self {
             enabled: false,
             requests_per_second: 5,
-            human_typing: false,
+            human_typing: true,
             api_key: None,
             api_key_hash: None,
         }
@@ -39,7 +39,7 @@ mod tests {
         assert!(config.mcp.api_key_hash.is_none());
         assert!(config.mcp.api_key.is_none());
         assert_eq!(config.mcp.requests_per_second, 5);
-        assert!(!config.mcp.human_typing);
+        assert!(config.mcp.human_typing);
         assert!(serde_json::to_value(&config)
             .unwrap()
             .get("computer_use")
